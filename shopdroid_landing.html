@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ShopDroid — Stock. Repair. Bill. Done.</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #0F1E35;
+    --navy2: #1E3A5F;
+    --emerald: #10B981;
+    --emerald2: #059669;
+    --emeraldglow: rgba(16,185,129,0.15);
+    --slate: #94A3B8;
+    --surface: #151F2E;
+    --surface2: #1C2A3E;
+    --border: rgba(148,163,184,0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--navy);
+    color: #E2E8F0;
+    overflow-x: hidden;
+  }
+  h1,h2,h3,.syne { font-family: 'Syne', sans-serif; }
+
+  /* ── NOISE TEXTURE ── */
+  body::before {
+    content:'';
+    position:fixed;
+    inset:0;
+    background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events:none;
+    z-index:0;
+  }
+
+  /* ── GLOW ORBS ── */
+  .orb {
+    position:absolute;
+    border-radius:50%;
+    filter:blur(100px);
+    pointer-events:none;
+    z-index:0;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position:sticky;
+    top:0;
+    z-index:100;
+    backdrop-filter:blur(16px);
+    background:rgba(15,30,53,0.85);
+    border-bottom:1px solid var(--border);
+  }
+
+  /* ── BADGE ── */
+  .badge {
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:6px 14px;
+    border-radius:999px;
+    font-size:13px;
+    font-weight:500;
+    background:var(--emeraldglow);
+    color:var(--emerald);
+    border:1px solid rgba(16,185,129,0.25);
+    letter-spacing:0.02em;
+  }
+  .badge-dot {
+    width:7px;height:7px;
+    border-radius:50%;
+    background:var(--emerald);
+    animation:pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100%{opacity:1;transform:scale(1)}
+    50%{opacity:0.5;transform:scale(0.85)}
+  }
+
+  /* ── BUTTONS ── */
+  .btn-primary {
+    background:var(--emerald);
+    color:#fff;
+    font-family:'DM Sans',sans-serif;
+    font-weight:600;
+    font-size:16px;
+    padding:14px 32px;
+    border-radius:12px;
+    border:none;
+    cursor:pointer;
+    transition:all 0.2s;
+    letter-spacing:0.01em;
+  }
+  .btn-primary:hover { background:var(--emerald2); transform:translateY(-1px); }
+  .btn-primary:active { transform:translateY(0); }
+  .btn-outline {
+    background:transparent;
+    color:#E2E8F0;
+    font-family:'DM Sans',sans-serif;
+    font-weight:500;
+    font-size:15px;
+    padding:13px 28px;
+    border-radius:12px;
+    border:1px solid var(--border);
+    cursor:pointer;
+    transition:all 0.2s;
+  }
+  .btn-outline:hover { border-color:rgba(148,163,184,0.3); background:rgba(255,255,255,0.04); }
+
+  /* ── CARDS ── */
+  .card {
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:24px;
+    transition:all 0.25s;
+    position:relative;
+    overflow:hidden;
+  }
+  .card:hover {
+    border-color:rgba(16,185,129,0.3);
+    transform:translateY(-2px);
+    background:var(--surface2);
+  }
+  .card-icon {
+    width:44px;height:44px;
+    border-radius:10px;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--emeraldglow);
+    margin-bottom:16px;
+    font-size:20px;
+  }
+
+  /* ── PROBLEM CARDS ── */
+  .prob-card {
+    background:var(--surface);
+    border:1px solid rgba(239,68,68,0.15);
+    border-radius:12px;
+    padding:18px 20px;
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+  }
+  .prob-x {
+    width:22px;height:22px;flex-shrink:0;
+    background:rgba(239,68,68,0.12);
+    color:#F87171;
+    border-radius:6px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:13px;font-weight:700;margin-top:1px;
+  }
+
+  /* ── COMPARISON TABLE ── */
+  .comp-table { width:100%; border-collapse:collapse; }
+  .comp-table th, .comp-table td {
+    padding:13px 16px;
+    border-bottom:1px solid var(--border);
+    font-size:14px;
+    text-align:center;
+  }
+  .comp-table th { font-family:'Syne',sans-serif; font-size:13px; color:var(--slate); font-weight:600; letter-spacing:0.05em; text-transform:uppercase; }
+  .comp-table td:first-child { text-align:left; color:#CBD5E1; }
+  .comp-table th:first-child { text-align:left; }
+  .comp-table th.us { color:var(--emerald); }
+  .comp-table tr:last-child td { border-bottom:none; }
+  .tick { color:var(--emerald); font-size:17px; }
+  .cross { color:#475569; font-size:17px; }
+
+  /* ── STEPS ── */
+  .step-num {
+    width:48px;height:48px;
+    border-radius:50%;
+    background:var(--emeraldglow);
+    border:2px solid rgba(16,185,129,0.3);
+    color:var(--emerald);
+    font-family:'Syne',sans-serif;
+    font-size:20px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+    flex-shrink:0;
+  }
+
+  /* ── FORM ── */
+  .form-input {
+    width:100%;
+    background:rgba(255,255,255,0.05);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:13px 16px;
+    font-family:'DM Sans',sans-serif;
+    font-size:15px;
+    color:#E2E8F0;
+    transition:border-color 0.2s;
+    outline:none;
+  }
+  .form-input::placeholder { color:#475569; }
+  .form-input:focus { border-color:rgba(16,185,129,0.5); background:rgba(16,185,129,0.04); }
+  select.form-input option { background:#1C2A3E; color:#E2E8F0; }
+
+  /* ── COUNTER ── */
+  .counter-bar {
+    background:rgba(16,185,129,0.08);
+    border:1px solid rgba(16,185,129,0.2);
+    border-radius:8px;
+    height:6px;
+    overflow:hidden;
+    margin-top:8px;
+  }
+  .counter-fill {
+    height:100%;
+    background:linear-gradient(90deg,#10B981,#34D399);
+    border-radius:8px;
+    transition:width 1s ease;
+  }
+
+  /* ── DIVIDER ── */
+  .divider {
+    width:48px;height:3px;
+    background:var(--emerald);
+    border-radius:2px;
+    margin:0 auto 32px;
+  }
+
+  /* ── SCROLL REVEAL ── */
+  .reveal { opacity:0; transform:translateY(24px); transition:opacity 0.6s ease, transform 0.6s ease; }
+  .reveal.visible { opacity:1; transform:none; }
+
+  /* ── LOGO SVG ── */
+  .logo-icon { display:inline-flex; align-items:center; gap:10px; }
+
+  /* ── SECTION ── */
+  section { position:relative; z-index:1; }
+
+  /* ── URGENCY STRIP ── */
+  .urgency {
+    background:linear-gradient(90deg,rgba(16,185,129,0.15),rgba(16,185,129,0.08),rgba(16,185,129,0.15));
+    border-bottom:1px solid rgba(16,185,129,0.2);
+    text-align:center;
+    padding:10px 16px;
+    font-size:13px;
+    color:#6EE7B7;
+    font-weight:500;
+    letter-spacing:0.02em;
+  }
+</style>
+</head>
+<body>
+
+<!-- ── URGENCY STRIP ── -->
+<div class="urgency">
+  🎉 &nbsp;Early Access Open &mdash; First 500 shops get <strong>Lifetime 50% Discount</strong> &nbsp;·&nbsp; Only <span id="spotsLeft">487</span> spots remaining
+</div>
+
+<!-- ── NAV ── -->
+<nav>
+  <div style="max-width:1200px;margin:0 auto;padding:0 24px;height:64px;display:flex;align-items:center;justify-content:space-between;">
+    <div class="logo-icon">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+        <rect width="34" height="34" rx="8" fill="#10B981"/>
+        <rect x="9" y="5" width="16" height="22" rx="3" fill="white" opacity="0.15"/>
+        <rect x="9" y="5" width="16" height="22" rx="3" stroke="white" stroke-width="2"/>
+        <rect x="14" y="6.5" width="6" height="1.5" rx="0.75" fill="white" opacity="0.8"/>
+        <circle cx="17" cy="25" r="1.2" fill="white" opacity="0.8"/>
+        <path d="M12 16.5L15.5 20L22 13" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span style="font-family:'Syne',sans-serif;font-size:20px;font-weight:700;color:#F1F5F9;">ShopDroid</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <a href="#features" style="color:var(--slate);font-size:14px;font-weight:500;text-decoration:none;display:none;" class="hidden md:block">Features</a>
+      <a href="#waitlist" class="btn-primary" style="padding:10px 22px;font-size:14px;">Join Waitlist</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ── HERO ── -->
+<section style="padding:80px 24px 100px;text-align:center;position:relative;overflow:hidden;">
+  <div class="orb" style="width:600px;height:600px;background:rgba(16,185,129,0.06);top:-200px;left:50%;transform:translateX(-50%);"></div>
+  <div class="orb" style="width:300px;height:300px;background:rgba(30,58,95,0.4);top:100px;left:-100px;"></div>
+  <div class="orb" style="width:250px;height:250px;background:rgba(30,58,95,0.4);top:50px;right:-80px;"></div>
+
+  <div style="max-width:800px;margin:0 auto;position:relative;z-index:1;">
+    <div class="badge reveal" style="margin-bottom:28px;">
+      <span class="badge-dot"></span>
+      Built specifically for Indian Mobile Shop Owners
+    </div>
+
+    <h1 class="reveal" style="font-size:clamp(38px,6vw,68px);line-height:1.1;font-weight:800;color:#F8FAFC;margin-bottom:24px;letter-spacing:-0.02em;" >
+      The Smart Way to Run<br/>
+      <span style="color:var(--emerald);">Your Mobile Shop</span>
+    </h1>
+
+    <p class="reveal" style="font-size:18px;color:#94A3B8;max-width:560px;margin:0 auto 16px;line-height:1.7;">
+      IMEI tracking · Repair job management · GST billing · Employee access control — all in one offline-capable app.
+    </p>
+
+    <p class="reveal syne" style="font-size:15px;color:var(--emerald);font-weight:600;letter-spacing:0.08em;margin-bottom:40px;">
+      STOCK. REPAIR. BILL. DONE.
+    </p>
+
+    <div class="reveal" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">
+      <a href="#waitlist"><button class="btn-primary" style="font-size:17px;padding:16px 36px;">
+        Get Early Access — Free for 30 Days
+      </button></a>
+      <a href="#features"><button class="btn-outline">See All Features ↓</button></a>
+    </div>
+
+    <div class="reveal" style="margin-top:32px;display:flex;flex-wrap:wrap;justify-content:center;gap:24px;">
+      <span style="font-size:13px;color:#64748B;display:flex;align-items:center;gap:6px;">
+        <span style="color:var(--emerald);">✓</span> No credit card needed
+      </span>
+      <span style="font-size:13px;color:#64748B;display:flex;align-items:center;gap:6px;">
+        <span style="color:var(--emerald);">✓</span> Works offline
+      </span>
+      <span style="font-size:13px;color:#64748B;display:flex;align-items:center;gap:6px;">
+        <span style="color:var(--emerald);">✓</span> Hindi language support
+      </span>
+      <span style="font-size:13px;color:#64748B;display:flex;align-items:center;gap:6px;">
+        <span style="color:var(--emerald);">✓</span> GST-ready billing
+      </span>
+    </div>
+  </div>
+</section>
+
+<!-- ── PROBLEMS ── -->
+<section style="padding:80px 24px;background:rgba(0,0,0,0.2);">
+  <div style="max-width:1100px;margin:0 auto;">
+    <div class="reveal" style="text-align:center;margin-bottom:56px;">
+      <p class="badge" style="display:inline-flex;margin-bottom:16px;">The Real Problem</p>
+      <h2 style="font-size:clamp(28px,4vw,42px);font-weight:700;color:#F1F5F9;margin-bottom:16px;">
+        Are These Costing You Money Every Month?
+      </h2>
+      <p style="color:var(--slate);font-size:16px;max-width:520px;margin:0 auto;">
+        Mobile shop owners across India face these problems daily. Generic software does not solve them.
+      </p>
+    </div>
+
+    <div class="reveal" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;">
+      <div class="prob-card"><div class="prob-x">✕</div><span style="font-size:15px;color:#CBD5E1;">Accessories stock never matches physical count</span></div>
+      <div class="prob-card"><div class="prob-x">✕</div><span style="font-size:15px;color:#CBD5E1;">IMEI numbers tracked in notebooks — easy to lose</span></div>
+      <div class="prob-card"><div class="prob-x">✕</div><span style="font-size:15px;color:#CBD5E1;">Billing does not reduce inventory automatically</span></div>
+      <div class="prob-card"><div class="prob-x">✕</div><span style="font-size:15px;color:#CBD5E1;">Repair jobs tracked on paper slips that get lost</span></div>
+      <div class="prob-card"><div class="prob-x">✕</div><span style="font-size:15px;color:#CBD5E1;">Staff can see your profit and sensitive data</span></div>
+      <div class="prob-card"><div class="prob-x">✕</div><span style="font-size:15px;color:#CBD5E1;">No daily report on what you actually earned</span></div>
+      <div class="prob-card"><div class="prob-x">✕</div><span style="font-size:15px;color:#CBD5E1;">Low stock discovered only when customer asks</span></div>
+      <div class="prob-card"><div class="prob-x">✕</div><span style="font-size:15px;color:#CBD5E1;">Managing 2+ shops with no consolidated view</span></div>
+      <div class="prob-card"><div class="prob-x">✕</div><span style="font-size:15px;color:#CBD5E1;">GST billing done manually or not at all</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FEATURES ── -->
+<section id="features" style="padding:96px 24px;">
+  <div style="max-width:1100px;margin:0 auto;">
+    <div class="reveal" style="text-align:center;margin-bottom:60px;">
+      <p class="badge" style="display:inline-flex;margin-bottom:16px;">What ShopDroid Does</p>
+      <h2 style="font-size:clamp(28px,4vw,42px);font-weight:700;color:#F1F5F9;margin-bottom:16px;">
+        Everything Your Shop Needs.<br/>Nothing It Doesn't.
+      </h2>
+    </div>
+
+    <!-- REPAIR — HERO DIFFERENTIATOR -->
+    <div class="reveal" style="background:linear-gradient(135deg,rgba(16,185,129,0.1),rgba(16,185,129,0.04));border:1px solid rgba(16,185,129,0.25);border-radius:20px;padding:40px;margin-bottom:24px;display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;">
+      <div>
+        <span style="font-size:11px;font-weight:600;color:var(--emerald);letter-spacing:0.12em;text-transform:uppercase;font-family:'Syne',sans-serif;">
+          ★ Only ShopDroid Has This
+        </span>
+        <h3 style="font-size:28px;font-weight:700;color:#F1F5F9;margin:12px 0 16px;line-height:1.3;">
+          Repair Job Management<br/>Built Right In
+        </h3>
+        <p style="color:#94A3B8;line-height:1.7;margin-bottom:24px;font-size:15px;">
+          Every mobile shop does repair work. No other Indian software at this price manages repair jobs alongside retail. ShopDroid tracks jobs from intake to delivery — and automatically notifies your customer on WhatsApp.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#CBD5E1;">
+            <span style="color:var(--emerald);font-size:16px;">✓</span> Digital job cards with device photos
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#CBD5E1;">
+            <span style="color:var(--emerald);font-size:16px;">✓</span> Auto WhatsApp status updates to customer
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#CBD5E1;">
+            <span style="color:var(--emerald);font-size:16px;">✓</span> Spare parts stock auto-deducted on use
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#CBD5E1;">
+            <span style="color:var(--emerald);font-size:16px;">✓</span> Repair P&L separate from retail report
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#CBD5E1;">
+            <span style="color:var(--emerald);font-size:16px;">✓</span> 30/60/90-day warranty tracking per job
+          </div>
+        </div>
+      </div>
+      <div style="background:rgba(15,30,53,0.6);border:1px solid var(--border);border-radius:14px;padding:24px;">
+        <p style="font-size:11px;color:var(--slate);letter-spacing:0.08em;text-transform:uppercase;font-weight:600;margin-bottom:16px;">REPAIR JOB FLOW</p>
+        <div style="display:flex;flex-direction:column;gap:0;">
+          <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);">
+            <div style="width:28px;height:28px;border-radius:50%;background:rgba(16,185,129,0.15);color:var(--emerald);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;">1</div>
+            <div><p style="font-size:14px;color:#F1F5F9;font-weight:500;">Device Received</p><p style="font-size:12px;color:var(--slate);">Job card created, customer notified</p></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);">
+            <div style="width:28px;height:28px;border-radius:50%;background:rgba(16,185,129,0.15);color:var(--emerald);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;">2</div>
+            <div><p style="font-size:14px;color:#F1F5F9;font-weight:500;">In Progress</p><p style="font-size:12px;color:var(--slate);">Parts deducted, technician assigned</p></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);">
+            <div style="width:28px;height:28px;border-radius:50%;background:rgba(16,185,129,0.15);color:var(--emerald);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;">3</div>
+            <div><p style="font-size:14px;color:#F1F5F9;font-weight:500;">Ready for Pickup</p><p style="font-size:12px;color:var(--slate);">WhatsApp sent automatically</p></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:12px 0;">
+            <div style="width:28px;height:28px;border-radius:50%;background:var(--emeraldglow);color:var(--emerald);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;">4</div>
+            <div><p style="font-size:14px;color:#F1F5F9;font-weight:500;">Bill Generated</p><p style="font-size:12px;color:var(--slate);">Labour + parts = total, PDF shared</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FEATURE GRID -->
+    <div class="reveal" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;">
+      <div class="card">
+        <div class="card-icon">📱</div>
+        <h3 style="font-size:17px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">IMEI Tracking</h3>
+        <p style="font-size:14px;color:var(--slate);line-height:1.6;">Track every phone individually from purchase to sale. Full audit trail per IMEI — new and refurbished both.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🧾</div>
+        <h3 style="font-size:17px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">GST Billing</h3>
+        <p style="font-size:14px;color:var(--slate);line-height:1.6;">Generate GST-compliant invoices in under 30 seconds. PDF on WhatsApp instantly. Thermal printer support included.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📦</div>
+        <h3 style="font-size:17px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">Smart Inventory</h3>
+        <p style="font-size:14px;color:var(--slate);line-height:1.6;">Every sale auto-deducts stock. Low stock alerts sent to your WhatsApp before products run out.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🔒</div>
+        <h3 style="font-size:17px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">Employee Permissions</h3>
+        <p style="font-size:14px;color:var(--slate);line-height:1.6;">Staff can sell and bill. They cannot see profit, analytics, or sensitive financial data. Ever.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📊</div>
+        <h3 style="font-size:17px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">Daily Reports</h3>
+        <p style="font-size:14px;color:var(--slate);line-height:1.6;">Daily sales, monthly profit, stock value, dead stock, employee performance. All in one dashboard.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📡</div>
+        <h3 style="font-size:17px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">True Offline Mode</h3>
+        <p style="font-size:14px;color:var(--slate);line-height:1.6;">Sell, add stock, create repair jobs — even with no internet. Data syncs automatically when you reconnect.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── COMPARISON ── -->
+<section style="padding:80px 24px;background:rgba(0,0,0,0.2);">
+  <div style="max-width:900px;margin:0 auto;">
+    <div class="reveal" style="text-align:center;margin-bottom:48px;">
+      <p class="badge" style="display:inline-flex;margin-bottom:16px;">Why ShopDroid</p>
+      <h2 style="font-size:clamp(26px,4vw,38px);font-weight:700;color:#F1F5F9;">
+        How We Compare to Other Software
+      </h2>
+    </div>
+    <div class="reveal" style="background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;">
+      <table class="comp-table">
+        <thead>
+          <tr style="background:rgba(255,255,255,0.03);">
+            <th>Feature</th>
+            <th class="us">ShopDroid</th>
+            <th>Phoneo</th>
+            <th>Vyapar</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>IMEI Tracking</td><td><span class="tick">✓</span></td><td><span class="tick">✓</span></td><td><span class="cross">—</span></td></tr>
+          <tr><td>Repair Job Management</td><td><span class="tick">✓</span></td><td><span class="cross">✗</span></td><td><span class="cross">✗</span></td></tr>
+          <tr><td>Offline Mode (Full)</td><td><span class="tick">✓</span></td><td><span class="cross">Partial</span></td><td><span class="tick">✓</span></td></tr>
+          <tr><td>Hindi Language UI</td><td><span class="tick">✓</span></td><td><span class="cross">✗</span></td><td><span class="tick">✓</span></td></tr>
+          <tr><td>Spare Parts Inventory</td><td><span class="tick">✓</span></td><td><span class="cross">✗</span></td><td><span class="cross">✗</span></td></tr>
+          <tr><td>WhatsApp Bill + Repair Updates</td><td><span class="tick">✓</span></td><td><span class="cross">Bill only</span></td><td><span class="cross">Bill only</span></td></tr>
+          <tr><td>Employee Access Control</td><td><span class="tick">✓</span></td><td><span class="tick">✓</span></td><td><span class="cross">Limited</span></td></tr>
+          <tr><td>Built for Tier 2/3 India</td><td><span class="tick">✓</span></td><td><span class="cross">Partial</span></td><td><span class="cross">Generic</span></td></tr>
+          <tr><td>Starting Price</td><td style="color:var(--emerald);font-weight:600;">₹99/month</td><td>₹99/month</td><td>₹150/month</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ── HOW IT WORKS ── -->
+<section style="padding:96px 24px;">
+  <div style="max-width:900px;margin:0 auto;">
+    <div class="reveal" style="text-align:center;margin-bottom:60px;">
+      <p class="badge" style="display:inline-flex;margin-bottom:16px;">Simple by Design</p>
+      <h2 style="font-size:clamp(26px,4vw,38px);font-weight:700;color:#F1F5F9;">Up and Running in 10 Minutes</h2>
+    </div>
+    <div class="reveal" style="display:flex;flex-direction:column;gap:0;">
+      <div style="display:flex;gap:24px;padding-bottom:40px;position:relative;">
+        <div style="position:absolute;left:23px;top:48px;bottom:0;width:2px;background:var(--border);z-index:0;"></div>
+        <div class="step-num" style="position:relative;z-index:1;">1</div>
+        <div style="padding-top:10px;">
+          <h3 style="font-size:18px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">Sign up &amp; Set Up Your Shop</h3>
+          <p style="font-size:15px;color:var(--slate);line-height:1.6;">Create your account with your phone number. Add your shop name, GST number, and logo. Takes 5 minutes — no tech knowledge needed.</p>
+        </div>
+      </div>
+      <div style="display:flex;gap:24px;padding-bottom:40px;position:relative;">
+        <div style="position:absolute;left:23px;top:48px;bottom:0;width:2px;background:var(--border);z-index:0;"></div>
+        <div class="step-num" style="position:relative;z-index:1;">2</div>
+        <div style="padding-top:10px;">
+          <h3 style="font-size:18px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">Add Products &amp; Stock</h3>
+          <p style="font-size:15px;color:var(--slate);line-height:1.6;">Add your mobile phones with IMEI numbers and accessories with quantity. Import existing stock via CSV for fast setup.</p>
+        </div>
+      </div>
+      <div style="display:flex;gap:24px;padding-bottom:40px;position:relative;">
+        <div style="position:absolute;left:23px;top:48px;bottom:0;width:2px;background:var(--border);z-index:0;"></div>
+        <div class="step-num" style="position:relative;z-index:1;">3</div>
+        <div style="padding-top:10px;">
+          <h3 style="font-size:18px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">Sell, Repair &amp; Bill</h3>
+          <p style="font-size:15px;color:var(--slate);line-height:1.6;">Sell products with auto-stock deduction, create repair job cards, generate GST bills — and share them on WhatsApp in one tap.</p>
+        </div>
+      </div>
+      <div style="display:flex;gap:24px;">
+        <div class="step-num">4</div>
+        <div style="padding-top:10px;">
+          <h3 style="font-size:18px;font-weight:600;color:#F1F5F9;margin-bottom:8px;">Track Reports &amp; Grow</h3>
+          <p style="font-size:15px;color:var(--slate);line-height:1.6;">Check daily sales, monthly profit, repair revenue, and stock value — all in one dashboard. Know exactly where your business stands, every single day.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── PRICING PREVIEW ── -->
+<section style="padding:80px 24px;background:rgba(0,0,0,0.2);">
+  <div style="max-width:960px;margin:0 auto;">
+    <div class="reveal" style="text-align:center;margin-bottom:48px;">
+      <p class="badge" style="display:inline-flex;margin-bottom:16px;">Simple Pricing</p>
+      <h2 style="font-size:clamp(26px,4vw,38px);font-weight:700;color:#F1F5F9;margin-bottom:12px;">
+        Starts at ₹99/month
+      </h2>
+      <p style="color:var(--slate);font-size:15px;">
+        30-day free trial. No credit card. Cancel anytime.
+      </p>
+    </div>
+    <div class="reveal" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;">
+      <div class="card" style="text-align:center;">
+        <p style="font-size:13px;color:var(--slate);font-weight:600;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:12px;">Basic</p>
+        <p style="font-size:34px;font-weight:700;color:#F1F5F9;font-family:'Syne',sans-serif;">₹99<span style="font-size:14px;color:var(--slate);font-weight:400;font-family:'DM Sans',sans-serif;">/mo</span></p>
+        <p style="font-size:13px;color:var(--slate);margin-top:8px;">Stock · IMEI · Billing</p>
+      </div>
+      <div class="card" style="text-align:center;border-color:rgba(16,185,129,0.4);background:rgba(16,185,129,0.06);">
+        <p style="font-size:11px;color:var(--emerald);font-weight:600;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:4px;">Most Popular</p>
+        <p style="font-size:13px;color:var(--emerald);font-weight:600;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:12px;">Standard</p>
+        <p style="font-size:34px;font-weight:700;color:#F1F5F9;font-family:'Syne',sans-serif;">₹199<span style="font-size:14px;color:var(--slate);font-weight:400;font-family:'DM Sans',sans-serif;">/mo</span></p>
+        <p style="font-size:13px;color:var(--slate);margin-top:8px;">+ Repair Module · Reports</p>
+      </div>
+      <div class="card" style="text-align:center;">
+        <p style="font-size:13px;color:var(--slate);font-weight:600;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:12px;">Professional</p>
+        <p style="font-size:34px;font-weight:700;color:#F1F5F9;font-family:'Syne',sans-serif;">₹349<span style="font-size:14px;color:var(--slate);font-weight:400;font-family:'DM Sans',sans-serif;">/mo</span></p>
+        <p style="font-size:13px;color:var(--slate);margin-top:8px;">Unlimited staff · WhatsApp API</p>
+      </div>
+      <div class="card" style="text-align:center;">
+        <p style="font-size:13px;color:var(--slate);font-weight:600;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:12px;">Multi-Shop</p>
+        <p style="font-size:34px;font-weight:700;color:#F1F5F9;font-family:'Syne',sans-serif;">₹499<span style="font-size:14px;color:var(--slate);font-weight:400;font-family:'DM Sans',sans-serif;">/mo</span></p>
+        <p style="font-size:13px;color:var(--slate);margin-top:8px;">2–5 shops · All features</p>
+      </div>
+    </div>
+    <p class="reveal" style="text-align:center;margin-top:20px;font-size:14px;color:#475569;">
+      Early access members get <strong style="color:var(--emerald);">50% off for life</strong> — locked in at signup price forever.
+    </p>
+  </div>
+</section>
+
+<!-- ── WAITLIST FORM ── -->
+<section id="waitlist" style="padding:96px 24px;">
+  <div style="max-width:680px;margin:0 auto;">
+    <div class="reveal" style="background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:48px 40px;box-shadow:0 0 80px rgba(16,185,129,0.06);">
+
+      <div style="text-align:center;margin-bottom:36px;">
+        <p class="badge" style="display:inline-flex;margin-bottom:16px;">
+          <span class="badge-dot"></span>
+          Early Access Open
+        </p>
+        <h2 style="font-size:clamp(24px,4vw,34px);font-weight:700;color:#F1F5F9;margin-bottom:10px;">
+          Join the Waitlist
+        </h2>
+        <p style="color:var(--slate);font-size:15px;">Help shape the product. Get lifetime 50% discount.</p>
+
+        <!-- PROGRESS BAR -->
+        <div style="margin-top:20px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--slate);margin-bottom:6px;">
+            <span><strong style="color:var(--emerald);" id="signupCount">13</strong> shops joined</span>
+            <span>500 early spots</span>
+          </div>
+          <div class="counter-bar">
+            <div class="counter-fill" id="progressFill" style="width:2.6%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <form id="waitlistForm" style="display:flex;flex-direction:column;gap:14px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <input id="name" type="text" placeholder="Your Name" required class="form-input"/>
+          <input id="phone" type="tel" placeholder="WhatsApp Number" required class="form-input"/>
+        </div>
+        <input id="email" type="email" placeholder="Email Address" required class="form-input"/>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <input id="shop_name" type="text" placeholder="Shop Name" required class="form-input"/>
+          <input id="city" type="text" placeholder="City" required class="form-input"/>
+        </div>
+        <select id="num_shops" class="form-input">
+          <option value="1">1 Shop</option>
+          <option value="2">2–5 Shops</option>
+          <option value="6">6+ Shops</option>
+        </select>
+        <textarea id="problem" placeholder="What's your biggest problem managing your shop today? (optional)" class="form-input" rows="3" style="resize:vertical;"></textarea>
+
+        <button id="submitBtn" type="submit" class="btn-primary" style="width:100%;font-size:16px;padding:16px;">
+          Join Early Access Waitlist →
+        </button>
+
+        <p style="text-align:center;font-size:12px;color:#475569;">
+          No spam. No credit card. We'll notify you before launch.
+        </p>
+      </form>
+
+      <p id="successMsg" style="display:none;margin-top:24px;text-align:center;color:var(--emerald);font-size:16px;font-weight:500;line-height:1.6;"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ── FOOTER ── -->
+<footer style="border-top:1px solid var(--border);padding:40px 24px;text-align:center;">
+  <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:16px;">
+    <svg width="28" height="28" viewBox="0 0 34 34" fill="none">
+      <rect width="34" height="34" rx="8" fill="#10B981"/>
+      <rect x="9" y="5" width="16" height="22" rx="3" stroke="white" stroke-width="2" fill="none" opacity="0.3"/>
+      <path d="M12 16.5L15.5 20L22 13" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span style="font-family:'Syne',sans-serif;font-size:18px;font-weight:700;color:#F1F5F9;">ShopDroid</span>
+  </div>
+  <p style="font-size:13px;color:#475569;margin-bottom:8px;">Stock. Repair. Bill. Done.</p>
+  <p style="font-size:12px;color:#334155;">Built with ❤️ for Indian Mobile Shop Owners &nbsp;·&nbsp; Launching Soon</p>
+</footer>
+
+<script>
+  const SUPABASE_URL = "https://yjpoeisdelikwbhntwqe.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_Rum2Mv45ELglFDJJVrxuvw_Ni8C7J_J";
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  // ── SCROLL REVEAL ──
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((e, i) => {
+      if (e.isIntersecting) {
+        setTimeout(() => e.target.classList.add('visible'), i * 80);
+      }
+    });
+  }, { threshold: 0.1 });
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+  // ── LIVE COUNTER (fetch real count) ──
+  async function loadCount() {
+    try {
+      const { count } = await sb.from('waiting_list').select('*', { count: 'exact', head: true });
+      const total = count || 13;
+      document.getElementById('signupCount').textContent = total;
+      document.getElementById('spotsLeft').textContent = Math.max(0, 500 - total);
+      const pct = Math.min(100, (total / 500) * 100);
+      document.getElementById('progressFill').style.width = pct + '%';
+    } catch(e) {}
+  }
+  loadCount();
+
+  // ── FORM SUBMIT ──
+  document.getElementById('waitlistForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    const data = {
+      name: document.getElementById('name').value.trim(),
+      phone: document.getElementById('phone').value.trim(),
+      email: document.getElementById('email').value.trim(),
+      shop_name: document.getElementById('shop_name').value.trim(),
+      city: document.getElementById('city').value.trim(),
+      num_shops: parseInt(document.getElementById('num_shops').value),
+      biggest_problem: document.getElementById('problem').value.trim()
+    };
+
+    const { error } = await sb.from('waiting_list').insert([data]);
+
+    if (error) {
+      alert(error.message);
+      btn.disabled = false;
+      btn.textContent = 'Join Early Access Waitlist →';
+    } else {
+      document.getElementById('waitlistForm').style.display = 'none';
+      const msg = document.getElementById('successMsg');
+      msg.style.display = 'block';
+      msg.innerHTML = `🎉 <strong>You're on the list, ${data.name.split(' ')[0]}!</strong><br/><br/>We'll send your early access invite to <strong>${data.email}</strong> before launch.<br/><br/><span style="color:#64748B;font-size:14px;">Share ShopDroid with other mobile shop owners to move up the list.</span>`;
+      loadCount();
+    }
+  });
+</script>
+</body>
+</html>
